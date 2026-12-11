@@ -83,6 +83,10 @@ def connect(user, pw, label):
     return M
 
 
+class Incomplete(Exception):
+    """Some emails could not be fetched. What was fetched is stored; the command exits non-zero so a scheduler sees the failure."""
+
+
 def backfill(db, user, pw, label, source, profile, limit=None, batch=40):
     M = connect(user, pw, label)
     typ, data = M.uid('SEARCH', None, 'ALL')
@@ -112,7 +116,9 @@ def backfill(db, user, pw, label, source, profile, limit=None, batch=40):
             time.sleep(1); M = connect(user, pw, label)
     try: M.logout()
     except Exception: pass
-    if failed: print(f'{failed} emails failed; run backfill again to retry them')
+    if failed:
+        print(f'{failed} emails failed; run backfill again to retry them')
+        raise Incomplete(f'[{source}] {failed} of {len(todo)} emails could not be fetched ({added} stored)')
     return added
 
 

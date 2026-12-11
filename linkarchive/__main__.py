@@ -66,10 +66,12 @@ def main(argv=None):
         for f in a.files:
             with open(f, 'rb') as fh: n += archive.ingest(db, email.message_from_binary_file(fh, policy=policy.default), a.source, prof)
         print(n, 'new emails stored'); return
+    incomplete = []
     for acc, lab in pairs:
         src, prof = lab['source'], cfg.profile(lab['profile'])
         if a.cmd in ('backfill', 'update'):
-            archive.backfill(db, acc['user'], cfg.password(acc['name']), lab['label'], src, prof, limit=a.limit or (30 if a.cmd == 'update' else None))
+            try: archive.backfill(db, acc['user'], cfg.password(acc['name']), lab['label'], src, prof, limit=a.limit or (30 if a.cmd == 'update' else None))
+            except archive.Incomplete as e: incomplete.append(str(e))        # still resolve and build what was stored, then fail below
         if a.cmd in ('resolve', 'update'): archive.resolve(db, src, prof, a.limit if a.cmd == 'resolve' else None, a.delay, a.retry_errors, a.all_kinds)
         if a.cmd == 'reextract': print(f'[{src}]', archive.reextract(db, src, prof), 'emails re-extracted'); search.refresh_index(db)
         if a.cmd == 'stats': archive.stats(db, src)
@@ -79,6 +81,7 @@ def main(argv=None):
     if a.cmd in ('build', 'update'):
         print('search index:', search.refresh_index(db), 'links')
         print('archive page:', site.build_site(db, cfg.out_dir, cfg.title, {l['source']: cfg.profile(l['profile']) for _, l in cfg.sources()}))
+    if incomplete: sys.exit('FAILED: ' + '; '.join(incomplete))
 
 
 if __name__ == '__main__':
