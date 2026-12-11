@@ -27,3 +27,8 @@ backfill/
 __pycache__/
 *.pyc
 .venv/
+
+# Packaging
+dist/
+build/
+*.egg-info/

@@ -4,7 +4,7 @@ from email import policy
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from linkarchive import archive, feeds, site                       # noqa: E402
+from linkarchive import archive, feeds, search, site                       # noqa: E402
 from linkarchive.config import Config                              # noqa: E402
 from linkarchive.extract import Profile, issue_from_message, clean_url, parse_date   # noqa: E402
 
@@ -230,3 +230,41 @@ class PageDefaults(unittest.TestCase):
         self.assertIn('AL={"U": "free", "M": "metered"}', html)
         self.assertIn('<option value="k">Articles, media and links</option>', html)
         self.assertNotIn('__KEEP__', html); self.assertNotIn('__AL__', html)
+
+
+class FullTextSearch(unittest.TestCase):
+    def setUp(self):
+        self.db = archive.open_db(tempfile.mkdtemp())
+        archive.ingest(self.db, load(), 'example-digest', PROFILE)
+        self.n = search.refresh_index(self.db)
+
+    def test_index_covers_every_link_and_is_rebuildable(self):
+        self.assertEqual(self.n, self.db.execute('SELECT COUNT(*) FROM links').fetchone()[0])
+        self.assertEqual(search.refresh_index(self.db), self.n)
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM links_fts').fetchone()[0], self.n)
+
+    def test_prefix_stemming_and_highlight(self):
+        hits = search.search(self.db, 'orchar')          # prefix of 'orchards'
+        self.assertTrue(hits); self.assertIn('<mark>', hits[0]['title_html'] + hits[0]['snippet_html'])
+        self.assertTrue(search.search(self.db, 'libraries seed'))      # word order does not matter
+
+    def test_kind_and_source_filters(self):
+        everything = search.search(self.db, 'seed')
+        articles = search.search(self.db, 'seed', kinds=['article'])
+        self.assertTrue(everything); self.assertTrue(all(h['kind'] == 'article' for h in articles))
+        self.assertEqual(search.search(self.db, 'seed', source='nope'), [])
+
+    def test_hostile_and_empty_queries_are_safe(self):
+        for q in ('', '   ', '"', '"unterminated', 'a OR', 'NEAR(', '<script>alert(1)</script>', "'; DROP TABLE links;--", '*', 'title:'):
+            search.search(self.db, q)                         # must not raise
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM links').fetchone()[0], self.n)
+        for h in search.search(self.db, '<script>seed'):
+            self.assertNotIn('<script>', h['title_html'] + h['snippet_html'])
+
+    def test_no_index_means_no_results(self):
+        db = archive.open_db(tempfile.mkdtemp()); self.assertEqual(search.search(db, 'seed'), [])
+
+    def test_search_works_on_a_read_only_connection(self):
+        path = self.db.execute('PRAGMA database_list').fetchone()[2]
+        ro = sqlite3.connect(f'file:{path}?mode=ro', uri=True)
+        self.assertTrue(search.search(ro, 'orchards'))

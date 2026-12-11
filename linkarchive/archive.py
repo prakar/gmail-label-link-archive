@@ -6,7 +6,7 @@ from urllib.parse import urlparse, urljoin, parse_qsl, urlencode, urlunparse
 
 from .extract import issue_from_message, find_links
 
-UA = 'gmail-label-link-archive/0.1 (personal use; one request per link, redirect only)'
+UA = 'gmail-label-link-archive/0.2 (personal use; one request per link, redirect only)'
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS issues(id INTEGER PRIMARY KEY, msgid TEXT UNIQUE, source TEXT, uid INTEGER, subject TEXT, date TEXT, issue_url TEXT, html BLOB);

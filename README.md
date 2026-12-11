@@ -12,7 +12,9 @@ A label-to-link-archive for newsletters. You point it at one or more Gmail label
 - optionally resolves the newsletter's own tracking links to the real article URL, one polite request per link,
 - writes one static, searchable HTML page and two RSS feeds per label.
 
-Standard library only: **Python 3.11+**, nothing to `pip install`.
+- keeps a ranked full-text index of every stored link (SQLite FTS5), searchable from the command line.
+
+Standard library only: **Python 3.11+**, no dependencies.
 
 ## Early version
 
@@ -21,6 +23,17 @@ This is an early version. The profile engine reproduces the output of the origin
 ## This needs your own extractor work
 
 Newsletters have no common layout, so **there is no profile that works for everyone**. `config/profiles/example-newsletter.toml` describes a made-up newsletter. For a real one you will write rules (regular expressions) against your own emails: save one as `.eml`, run `ingest`, look at `stats`, edit, run `reextract`, repeat. `cookbook.md` lists anonymised patterns that come up often. Expect an hour or two per newsletter layout, and expect older issues to need extra rules.
+
+## Install
+
+Run it straight from a clone (`python3 -m linkarchive ...`), or install it so another project can call it:
+
+```
+pip install git+https://github.com/prakar/gmail-label-link-archive@v0.2.0     # or: uv pip install ...
+linkarchive --help                                                            # same as python3 -m linkarchive
+```
+
+`pyproject.toml` declares no dependencies. Your config folder (`--config DIR`) stays with your own project, never inside the package.
 
 ## Set up
 
@@ -45,7 +58,8 @@ python3 -m linkarchive stats                    # links per email per year: a dr
 python3 -m linkarchive reextract                # after editing a profile
 python3 -m linkarchive resolve --limit 20       # only for profiles with [resolve] hosts
 python3 -m linkarchive resolve --all-kinds      # also follow footer, puzzle and issue links (default: the profile's [kinds] resolve list)
-python3 -m linkarchive build                    # writes OUT_DIR/archive/index.html and the RSS feeds
+python3 -m linkarchive build                    # writes OUT_DIR/archive/index.html and the RSS feeds, and rebuilds the search index
+python3 -m linkarchive search seed libraries    # ranked full-text search (prefix match on the last word); --kind, --source, --limit
 python3 -m linkarchive update                   # backfill the newest 30, resolve, build: the cron command
 ```
 
@@ -54,6 +68,14 @@ python3 -m linkarchive update                   # backfill the newest 30, resolv
 ```
 python3 -m unittest discover -s tests -t .
 ```
+
+## Search
+
+`build`, `update` and `reextract` rebuild an SQLite FTS5 index (`links_fts`, same database file, about a second for 20,000 links). `search` ranks by relevance (title counts most), matches word stems (`orchard` finds `orchards`) and treats the last word as a prefix. From Python: `linkarchive.search.search(db, "seed libraries", kinds=["article"])` returns dicts with HTML-safe `title_html` and `snippet_html` (matches in `<mark>`); it only reads, so a read-only connection works. The static archive page keeps its own in-browser filter.
+
+## Archive page
+
+The page opens on the kinds the profile keeps in its feed (`[kinds] keep`) with an "Everything" choice, and shows words for the access flag if the profile has an `[access_labels]` table (flag letter to word).
 
 ## Privacy
 

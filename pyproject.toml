@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gmail-label-link-archive"
+dynamic = ["version"]
+description = "Build a searchable link archive from newsletters in your Gmail labels (read-only IMAP, SQLite, RSS, one static page)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []                      # standard library only
+
+[project.scripts]
+linkarchive = "linkarchive.__main__:main"
+
+[tool.setuptools]
+packages = ["linkarchive"]
+
+[tool.setuptools.dynamic]
+version = { attr = "linkarchive.__version__" }
