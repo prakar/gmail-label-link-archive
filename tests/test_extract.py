@@ -217,3 +217,16 @@ class Cli(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PageDefaults(unittest.TestCase):
+    def test_page_default_view_and_access_labels(self):
+        db = archive.open_db(tempfile.mkdtemp())
+        archive.ingest(db, load(), 'example-digest', PROFILE)
+        out = tempfile.mkdtemp()
+        path = site.build_site(db, out, 'T', {'example-digest': PROFILE})
+        html = open(path, encoding='utf-8').read()
+        self.assertIn('KEEP=["article", "other", "podcast", "video"]', html)
+        self.assertIn('AL={"U": "free", "M": "metered"}', html)
+        self.assertIn('<option value="k">Articles, media and links</option>', html)
+        self.assertNotIn('__KEEP__', html); self.assertNotIn('__AL__', html)

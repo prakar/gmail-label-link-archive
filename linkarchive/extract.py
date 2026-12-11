@@ -24,6 +24,7 @@ class Profile:
         self.unwrap_keys = tuple(f.get('unwrap_keys', ('url', 'u', 'redirect', 'redirect_url', 'target', 'link', 'q')))
         self.drop_prefixes = tuple(f.get('drop_param_prefixes', ('utm_', 'mc_', 'fbclid', 'gclid')))
         self.max_blurb = int(data.get('blurb', {}).get('max_chars', 700))
+        self.access_labels = {str(k): str(v) for k, v in data.get('access_labels', {}).items()}   # optional: flag letter -> word shown on the page
         m = data.get('meta', {})
         self.meta = rx(m.get('regex'), 0 if m.get('case_sensitive') else re.I)
         self.date_formats = tuple(m.get('date_formats', ('%d %B %Y', '%d %b %Y', '%B %Y', '%Y')))

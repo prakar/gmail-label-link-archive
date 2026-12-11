@@ -25,7 +25,10 @@ def rows_for_site(db, profiles):
 def build_site(db, out_dir, title, profiles):
     data = json.dumps(rows_for_site(db, profiles), ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c').replace('\u2028', '\\u2028').replace('\u2029', '\\u2029')
     path = os.path.join(out_dir, 'archive', 'index.html')
-    write_atomic(path, PAGE.replace('__TITLE__', escape(title)).replace('__BUILT__', datetime.now().strftime('%Y-%m-%d %H:%M')).replace('__DATA__', data))
+    keep = sorted({k for p in profiles.values() for k in p.keep})                      # the default view: kinds the profiles keep in their feeds
+    labels = {k: v for p in profiles.values() for k, v in p.access_labels.items()}      # optional [access_labels] in a profile: flag -> word
+    js = lambda o: json.dumps(o, ensure_ascii=False).replace('<', '\\u003c')
+    write_atomic(path, PAGE.replace('__KEEP__', js(keep)).replace('__AL__', js(labels)).replace('__TITLE__', escape(title)).replace('__BUILT__', datetime.now().strftime('%Y-%m-%d %H:%M')).replace('__DATA__', data))
     return path
 
 
@@ -49,20 +52,20 @@ button{font:14px system-ui,sans-serif;padding:.5rem 1rem;border:1px solid var(--
 <h1>__TITLE__</h1><p class="sub"><span id="n"></span> &middot; built __BUILT__ &middot; press / to search &middot; private: keep this page off the public internet</p>
 <div class="bar"><div class="row"><input type="search" id="q" placeholder="Search titles, authors, publications, notes, domains" aria-label="Search" autofocus>
 <select id="source" aria-label="Source"><option value="">All sources</option></select>
-<select id="kind" aria-label="Kind"><option value="">All kinds</option></select>
+<select id="kind" aria-label="Kind"><option value="k">Articles, media and links</option><option value="">Everything</option></select>
 <select id="year" aria-label="Year"><option value="">All years</option></select>
 <select id="pub" aria-label="Publication"><option value="">All publications</option></select>
 <select id="acc" aria-label="Access flag"><option value="">Any access flag</option></select>
 <select id="sort" aria-label="Sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="pub">Publication A to Z</option></select></div></div>
 <ul id="list"></ul><p><button id="more" hidden>Show more</button></p></main>
 <script>
-const D=__DATA__;let view=[],shown=0;const PAGE=150,$=id=>document.getElementById(id);
+const D=__DATA__,KEEP=__KEEP__,AL=__AL__;let view=[],shown=0;const PAGE=150,$=id=>document.getElementById(id);
 const fill=(id,vals)=>[...new Set(vals.filter(Boolean))].sort().forEach(v=>$(id).add(new Option(v,v)));
 fill('source',D.map(r=>r[13]));fill('kind',D.map(r=>r[0]));fill('acc',D.map(r=>r[7]));
 [...new Set(D.map(r=>r[9].slice(0,4)))].sort().reverse().forEach(y=>$('year').add(new Option(y,y)));
 const pubs={};D.forEach(r=>{if(r[5])pubs[r[5]]=(pubs[r[5]]||0)+1});Object.entries(pubs).sort((a,b)=>b[1]-a[1]).slice(0,300).forEach(([p,c])=>$('pub').add(new Option(p+' ('+c+')',p)));
 function run(){const toks=$('q').value.toLowerCase().split(/\s+/).filter(Boolean),f=id=>$(id).value;
- view=D.filter(r=>(!f('source')||r[13]===f('source'))&&(!f('kind')||r[0]===f('kind'))&&(!f('year')||r[9].startsWith(f('year')))&&(!f('pub')||r[5]===f('pub'))&&(!f('acc')||r[7]===f('acc'))&&
+ view=D.filter(r=>(!f('source')||r[13]===f('source'))&&(!f('kind')||(f('kind')==='k'?KEEP.includes(r[0]):r[0]===f('kind')))&&(!f('year')||r[9].startsWith(f('year')))&&(!f('pub')||r[5]===f('pub'))&&(!f('acc')||r[7]===f('acc'))&&
   toks.every(t=>(r[1]+' '+r[4]+' '+r[5]+' '+r[8]+' '+r[12]).toLowerCase().includes(t)));
  const s=f('sort');if(s==='old')view=view.slice().reverse();else if(s==='pub')view=view.slice().sort((a,b)=>a[5].localeCompare(b[5])||b[9].localeCompare(a[9]));
  $('n').textContent=view.length.toLocaleString()+' of '+D.length.toLocaleString()+' links';$('list').replaceChildren();shown=0;more()}
@@ -70,7 +73,7 @@ function safe(u){return /^https?:\/\//i.test(u)?u:'#'}
 function more(){const ul=$('list');view.slice(shown,shown+PAGE).forEach(r=>{const li=document.createElement('li'),a=document.createElement('a');a.className='t';a.href=safe(r[2]);a.textContent=r[1];a.rel='noopener noreferrer';a.target='_blank';li.append(a);
  const m=document.createElement('div');m.className='m';if(r[0]!=='article'){const c=document.createElement('span');c.className='chip';c.textContent=r[0];m.append(c)}
  m.append([r[5],r[4],r[6]||'',r[12]].filter(Boolean).join(' \u00b7 ')+'  \u00b7  '+r[9]);
- if(r[7]){const c=document.createElement('span');c.className='chip';c.textContent=r[7];m.append(' ',c)}
+ if(r[7]){const c=document.createElement('span');c.className='chip';c.textContent=AL[r[7]]||r[7];m.append(' ',c)}
  if(!r[3]){const c=document.createElement('span');c.className='chip';c.textContent='via redirect';m.append(' ',c)}li.append(m);
  if(r[8]){const b=document.createElement('div');b.className='b';b.textContent=r[8];li.append(b)}ul.append(li)});shown+=PAGE;$('more').hidden=shown>=view.length}
 ['q','source','kind','year','pub','acc','sort'].forEach(id=>$(id).addEventListener('input',run));$('more').onclick=more;

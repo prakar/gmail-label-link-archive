@@ -66,3 +66,8 @@ resolve = ["article", "podcast", "video", "other"]   # kinds whose tracking link
 hosts = ["news.example.com"]
 path_prefix = "/r/"
 drop_ref_values = []                       # e.g. ["news.example.com"] drops ?ref=news.example.com from resolved targets
+
+# Optional: words the archive page shows for the access flag captured by [meta] (the flag letter is shown if absent).
+[access_labels]
+U = "free"
+M = "metered"
