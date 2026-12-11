@@ -61,6 +61,8 @@ python3 -m linkarchive resolve --all-kinds      # also follow footer, puzzle and
 python3 -m linkarchive build                    # writes OUT_DIR/archive/index.html and the RSS feeds, and rebuilds the search index
 python3 -m linkarchive search seed libraries    # ranked full-text search (prefix match on the last word); --kind, --source, --limit
 python3 -m linkarchive update                   # backfill the newest 30, resolve, build: the cron command
+python3 -m linkarchive fetch --probe            # HTTP JSON sources (no Gmail): show what each endpoint returns, write nothing
+python3 -m linkarchive fetch                    # fetch them into rolling feeds OUT_DIR/<source>.xml
 ```
 
 `--config DIR` picks another config folder; `--source ID` limits a command to one label. Run the tests (fixture only, no network):
@@ -68,6 +70,21 @@ python3 -m linkarchive update                   # backfill the newest 30, resolv
 ```
 python3 -m unittest discover -s tests -t .
 ```
+
+## HTTP JSON sources (rolling feeds, no Gmail)
+
+Some sources only show "what is on right now" (a curated-stories endpoint, say). List them under `http_sources` in `accounts.json`; `fetch` remembers every story it has seen in the same SQLite file, keeps the newest `keep`, and rewrites `OUT_DIR/<source>.xml`. Gmail `accounts` may then be empty.
+
+```json
+"http_sources": [{
+  "source": "stories", "title": "Curated stories", "link": "https://example.org/", "description": "accumulated", "keep": 300,
+  "endpoints": ["https://api.example/v1/stories?locale={locale}&count={count}", "https://backup.example/stories"],
+  "params": {"locale": "en", "count": "30"},
+  "seed_state_file": "~/old_script_state.json"
+}]
+```
+
+Endpoints are tried in order (then again without `region` and `count`); the list may be a bare JSON array or sit under `recommendations`, `data`, `items` or `stories` (`items_path` overrides). Items need `url` (http or https only) and `title`; `domain`/`publisher`, `excerpt`/`description` and a timestamp are used if present, and `utm_`, `fbclid`, `gclid`, `src` parameters are stripped. **It fails loudly:** if every endpoint fails or none returns a usable story, `fetch` exits non-zero and leaves the last good feed untouched; an empty answer is never published as an empty feed. `seed_state_file` is an optional one-time import of an older script's `{url: story}` JSON so history and first-seen dates carry over. `fetch` does not poll by itself: schedule it no more often than the source allows.
 
 ## Search
 

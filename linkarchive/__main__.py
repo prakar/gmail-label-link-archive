@@ -3,7 +3,7 @@ import argparse, email, os, sys
 from datetime import datetime
 from email import policy
 
-from . import archive, feeds, search, site
+from . import archive, feeds, rolling, search, site
 from .config import Config, DEFAULT_DIR
 
 HELP = '''commands
@@ -16,6 +16,9 @@ HELP = '''commands
   reextract              redo link extraction from stored HTML after editing a profile
   stats                  counts per year and kind
   ingest FILE.eml ...    store saved emails (needs --source); no Gmail needed
+  fetch [--probe]        fetch the "http_sources" of accounts.json (JSON stories, no Gmail) into a rolling feed OUT_DIR/<source>.xml.
+                         Exits non-zero, leaving the last good feed untouched, if nothing usable comes back. --probe prints what each
+                         endpoint returns and writes nothing.
   search WORDS ...       ranked full-text search of the stored links (SQLite FTS5); --kind K (repeatable), --source ID, --limit N (default 20).
                          The index is rebuilt by build, update and reextract.
 '''
@@ -24,12 +27,13 @@ HELP = '''commands
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='linkarchive', description='Build a searchable link archive from newsletters in your Gmail labels.',
                                  epilog=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('cmd', choices=['backfill', 'resolve', 'build', 'update', 'reextract', 'stats', 'ingest', 'search'])
+    ap.add_argument('cmd', choices=['backfill', 'resolve', 'build', 'update', 'reextract', 'stats', 'ingest', 'search', 'fetch'])
     ap.add_argument('files', nargs='*', help='ingest: .eml files; search: the query words')
     ap.add_argument('--kind', action='append', help='search: only this kind (repeatable); default: the profile kinds that go into the feed')
     ap.add_argument('--config', default=DEFAULT_DIR, help='config folder (default ./config)')
     ap.add_argument('--source', help='limit to one label entry (its "source" id in accounts.json)')
     ap.add_argument('--limit', type=int)
+    ap.add_argument('--probe', action='store_true', help='fetch: show what each endpoint returns, write nothing')
     ap.add_argument('--delay', type=float, default=1.0, help='seconds between resolve requests (default 1.0)')
     ap.add_argument('--retry-errors', action='store_true')
     ap.add_argument('--all-kinds', action='store_true', help='resolve: also follow footer, puzzle, issue and other normally skipped kinds')
@@ -37,6 +41,13 @@ def main(argv=None):
 
     cfg = Config(a.config)
     db = archive.open_db(cfg.data_dir)
+    if a.cmd == 'fetch':
+        todo = [e for e in cfg.settings.get('http_sources', []) if not a.source or e.get('source') == a.source]
+        if not todo: sys.exit('No matching entry in "http_sources" of accounts.json.')
+        for e in todo:
+            new, kept = rolling.run(db, e, cfg.out_dir, probe=a.probe)
+            if not a.probe: print(f'{datetime.now():%Y-%m-%d %H:%M} [{e["source"]}] {new} new, {kept} in feed')
+        return
     pairs = [(acc, lab) for acc, lab in cfg.sources() if not a.source or lab['source'] == a.source]
     if not pairs: sys.exit('No matching label in accounts.json.')
 
